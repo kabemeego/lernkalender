@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lernkalender</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lernkalender">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#FBF6F2">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/nunito@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/nunito@5/700.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/nunito@5/800.css">
+<style>
+  /* VOICE: ruhig, freundlich, wie ein schönes Notizbuch
+     IDEA: ein Planer-Heft, in dem die Lerntage schon vorgemerkt sind
+     PICTURE: die "Heute lernen"-Karte oben, Countdown-Ringe bei jedem Termin
+     COLOUR and TYPE: Creme-Grund, Lavendel, Pfirsich, Fächer in Pastell; Nunito
+     LAYOUT: eine ruhige Spalte, Karten untereinander */
+  :root {
+    color-scheme: light;
+    --grund: #FBF6F2;
+    --karte: #FFFFFF;
+    --lav: #B9A7E6;
+    --lav-hell: #EEE8FA;
+    --lav-dunkel: #3B2F5C;
+    --lav-mittel: #7A68B3;
+    --pfirsich: #F6C4A8;
+    --pfirsich-hell: #FDEDE3;
+    --pfirsich-dunkel: #6B3A1F;
+    --linie: #EFE3DA;
+  }
+  /* Farben passen sich ruhig der Tageszeit an (ohne Bewegung) */
+  :root[data-zeit="morgen"] {
+    --grund: #FDF3EC; --karte: #FFFDFB; --linie: #F3E0D4;
+    --lav: #CDA6C4; --lav-hell: #F7E8F1; --lav-dunkel: #47304F; --lav-mittel: #93688A;
+    --pfirsich: #F7BE9C; --pfirsich-hell: #FDEBDF; --pfirsich-dunkel: #6B3A1F;
+  }
+  :root[data-zeit="tag"] {
+    --grund: #F6F5FB; --karte: #FFFFFF; --linie: #E5E1F2;
+    --lav: #A9A4E6; --lav-hell: #ECEBFA; --lav-dunkel: #2F2E5C; --lav-mittel: #6A67B0;
+    --pfirsich: #F3CFA9; --pfirsich-hell: #FCF1E4; --pfirsich-dunkel: #6B421F;
+  }
+  :root[data-zeit="abend"] {
+    --grund: #F8EFF0; --karte: #FFFBFB; --linie: #EDD9DE;
+    --lav: #C597C3; --lav-hell: #F4E5F2; --lav-dunkel: #44284E; --lav-mittel: #8C6293;
+    --pfirsich: #F0A98F; --pfirsich-hell: #FBE2D8; --pfirsich-dunkel: #6B2F1F;
+  }
+  :root[data-zeit="nacht"] {
+    --grund: #E9E6F2; --karte: #F6F4FA; --linie: #D9D3E8;
+    --lav: #8F82C9; --lav-hell: #E2DDF2; --lav-dunkel: #26203F; --lav-mittel: #5F5690;
+    --pfirsich: #D9B3A3; --pfirsich-hell: #EFE3E2; --pfirsich-dunkel: #4E2C22;
+  }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+  * { box-sizing: border-box; min-width: 0; }
+  body {
+    margin: 0; background: var(--grund); color: var(--lav-dunkel);
+    font: 16px/1.5 "Nunito", system-ui, sans-serif; overflow-x: clip;
+  }
+  main { max-width: 560px; margin: 0 auto; padding: 22px 16px 60px; }
+  h1 { font-size: 30px; line-height: 1.1; margin: 0; font-weight: 800; }
+  h2 { font-size: 19px; margin: 0 0 12px; font-weight: 800; }
+  .karte { background: var(--karte); border-radius: 20px; padding: 18px; margin-top: 16px; box-shadow: 0 0 0 1px var(--linie); }
+  .leise { color: var(--lav-mittel); }
+  button, input, select { font: inherit; color: inherit; }
+  .knopf {
+    border: none; border-radius: 999px; padding: 11px 18px; min-height: 44px; cursor: pointer;
+    background: var(--lav); color: #fff; font-weight: 700;
+  }
+  .knopf.pfirsich { background: var(--pfirsich); color: var(--pfirsich-dunkel); }
+  .knopf.leer { background: var(--lav-hell); color: var(--lav-dunkel); }
+  main { padding-bottom: 110px; }
+  .seite { display: none; }
+  .seite.aktiv { display: block; animation: rein .3s ease; }
+  @keyframes rein { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .menue {
+    background-color: var(--karte) !important;
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+    display: flex; justify-content: center; gap: 10px;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    background: rgba(255,255,255,.94); backdrop-filter: blur(8px);
+    box-shadow: 0 -1px 0 var(--linie);
+  }
+  .menue button {
+    flex: 1; max-width: 160px; min-height: 52px; border: none; border-radius: 16px; cursor: pointer;
+    background: none; color: var(--lav-mittel); font-weight: 700; font-size: 14px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  }
+  .menue svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+  .menue button.aktiv { background: var(--lav-hell); color: var(--lav-dunkel); }
+  .seitenkopf { margin: 4px 0 0; }
+  .knopf:focus-visible, input:focus-visible, select:focus-visible, .wahl label:focus-within { outline: 3px solid var(--lav-mittel); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+<div class="seite aktiv" id="s-heute">
+
+<style>
+  .kopf { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+  .kopf p { margin: 4px 0 0; }
+</style>
+<header class="kopf">
+  <div>
+    <h1 id="gruss">Hallo!</h1>
+    <p class="leise" id="datum"></p>
+  </div>
+</header>
+
+<style>
+  .heute { background: var(--lav-dunkel); color: #fff; box-shadow: none; }
+  .heute h2 { color: #fff; }
+  .heute .leise { color: #CFC5EE; }
+  .sitzung {
+    display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 14px;
+    background: rgba(255,255,255,.08); margin-top: 10px;
+  }
+  .punkt { width: 14px; height: 14px; border-radius: 50%; flex: none; margin-top: 5px; }
+  .sitzung b { display: block; }
+  .sitzung span { font-size: 14px; color: #E3DCF7; }
+  .ruhe { padding: 12px 0 4px; }
+  .haken {
+    flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px;
+    background: none; border: none; padding: 0; cursor: pointer; color: #fff; min-width: 48px;
+  }
+  .haken .kreis {
+    width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center;
+    border: 2.5px solid var(--farbe); color: var(--farbe); font-size: 18px; font-weight: 800; line-height: 1;
+    background: rgba(255,255,255,.06); transition: background .2s, transform .2s, color .2s;
+  }
+  .haken .kreis { color: rgba(255,255,255,.35); }
+  .haken:hover .kreis { background: rgba(255,255,255,.14); color: rgba(255,255,255,.7); }
+  .haken:active .kreis { transform: scale(.9); }
+  .haken .haken-text { font-size: 11px; font-weight: 700; color: #CFC5EE; }
+  .fertig .haken .kreis { background: var(--farbe); color: var(--lav-dunkel); }
+  .fertig .haken .kreis, .fertig .haken .haken-text { opacity: 1; text-decoration: none; }
+  .fertig b, .fertig span { opacity: .55; text-decoration: line-through; }
+  .nach { background: rgba(246,196,168,.18); }
+  .sitzung i { font-style: normal; color: #F6C4A8; }
+  .geschafft { margin-top: 12px; font-weight: 700; color: #F6C4A8; }
+  .demnaechst { margin-top: 14px; font-size: 14px; color: #CFC5EE; }
+  .demnaechst div { margin-top: 4px; }
+</style>
+<section class="karte heute" aria-live="polite">
+  <h2>Heute lernen</h2>
+  <div id="heuteListe"></div>
+  <div class="demnaechst" id="demnaechst"></div>
+</section>
+
+<style>
+  .tipp { background: var(--pfirsich-hell); box-shadow: 0 0 0 1px #F4D9C8; }
+  .tipp h2 { color: var(--pfirsich-dunkel); font-size: 15px; margin-bottom: 6px; }
+  .tipp p { margin: 0; font-size: 17px; }
+  .quelle { font-size: 13px; color: #9A6A4F; margin-top: 8px !important; }
+</style>
+<section class="karte tipp">
+  <h2>Lerntipp des Tages</h2>
+  <p id="tippText"></p>
+  <p class="quelle" id="tippQuelle"></p>
+</section>
+
+</div>
+<div class="seite" id="s-termine">
+<style>
+  .formular { display: none; margin-top: 14px; }
+  .formular.offen { display: grid; gap: 14px; }
+  .feld label { display: block; font-size: 14px; font-weight: 700; margin-bottom: 6px; }
+  .feld input, .feld select {
+    width: 100%; min-height: 46px; padding: 10px 12px; border-radius: 12px;
+    border: 1.5px solid var(--linie); background: var(--grund); font-size: 16px;
+  }
+  .wahl { display: flex; gap: 8px; flex-wrap: wrap; }
+  .wahl label {
+    position: relative; flex: 1 1 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 10px 8px; border-radius: 12px; cursor: pointer;
+    background: var(--grund); border: 1.5px solid var(--linie); font-size: 15px; line-height: 1.25;
+  }
+  .wahl.raster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wahl.raster label:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .wahl input { position: absolute; opacity: 0; pointer-events: none; }
+  .wahl label:has(input:checked) { background: var(--lav-hell); border-color: var(--lav); font-weight: 700; }
+  .fehler { color: #B3405A; font-size: 14px; min-height: 1em; margin: -6px 0 0; }
+  .zeile { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+</style>
+<section class="karte">
+  <div class="zeile">
+    <h2 style="margin:0">Termine</h2>
+    <button class="knopf pfirsich" id="neuKnopf" aria-expanded="false">+ Eintragen</button>
+  </div>
+
+  <form class="formular" id="formular" novalidate>
+    <div class="feld">
+      <label>Was steht an?</label>
+      <div class="wahl raster" role="radiogroup">
+        <label><input type="radio" name="art" value="arbeit" checked>Klassenarbeit</label>
+        <label><input type="radio" name="art" value="hue">HÜ / Test</label>
+        <label><input type="radio" name="art" value="vortrag">Vortrag</label>
+        <label><input type="radio" name="art" value="abgabe">Schriftliche Abgabe</label>
+        <label><input type="radio" name="art" value="sonst">Sonstiges</label>
+      </div>
+    </div>
+    <div class="feld" id="wasFeld" hidden>
+      <label for="was">Was genau?</label>
+      <input id="was" maxlength="30" placeholder="Lesenote" autocomplete="off">
+    </div>
+    <div class="feld">
+      <label for="fach">Fach</label>
+      <input id="fach" list="faecher" placeholder="Mathe" autocomplete="off">
+      <datalist id="faecher">
+        <option value="Mathe"><option value="Deutsch"><option value="Englisch"><option value="Französisch">
+        <option value="Latein"><option value="Spanisch"><option value="Biologie"><option value="Chemie">
+        <option value="Physik"><option value="Geschichte"><option value="Erdkunde"><option value="Politik">
+        <option value="Kunst"><option value="Musik"><option value="Informatik"><option value="Religion"><option value="Ethik">
+      </datalist>
+    </div>
+    <div class="feld">
+      <label for="datum2">Wann?</label>
+      <input id="datum2" type="date">
+    </div>
+    <div class="feld">
+      <label>Wie schwer ist das Fach für dich?</label>
+      <div class="wahl" role="radiogroup">
+        <label><input type="radio" name="schwer" value="leicht">Leicht</label>
+        <label><input type="radio" name="schwer" value="mittel" checked>Mittel</label>
+        <label><input type="radio" name="schwer" value="schwer">Schwer</label>
+      </div>
+    </div>
+    <p class="fehler" id="fehler"></p>
+    <button class="knopf" type="submit">Speichern</button>
+  </form>
+
+  <div id="terminListe"></div>
+</section>
+
+<style>
+  .termin { display: flex; gap: 14px; align-items: center; padding: 14px 0; border-top: 1px solid var(--linie); }
+  .termin:first-child { border-top: none; }
+  .ring { position: relative; width: 58px; height: 58px; flex: none; }
+  .ring svg { width: 58px; height: 58px; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 6; }
+  .ring .bahn { stroke: var(--lav-hell); }
+  .ring .fuell { stroke-linecap: round; transition: stroke-dashoffset 1s ease; }
+  .ring .zahl { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; line-height: 1; }
+  .ring .zahl b { font-size: 18px; font-weight: 800; display: block; }
+  .ring .zahl small { font-size: 10px; color: var(--lav-mittel); }
+  .info { flex: 1; }
+  .info b { font-size: 17px; }
+  .info div { font-size: 14px; color: var(--lav-mittel); }
+  .chip { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; margin-right: 4px; }
+  .weg { background: none; border: none; color: var(--lav-mittel); font-size: 22px; width: 44px; height: 44px; border-radius: 50%; cursor: pointer; flex: none; }
+  .weg:hover, .stift:hover { background: var(--lav-hell); }
+  .aktionen { display: flex; flex-direction: column; flex: none; }
+  .stift { background: none; border: none; width: 44px; height: 44px; border-radius: 50%; cursor: pointer; color: var(--lav-mittel); display: grid; place-items: center; }
+  .stift svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+  .leer-hinweis { padding: 16px 0 4px; color: var(--lav-mittel); }
+</style>
+
+<style>
+  details.sicher { margin-top: 16px; }
+  details.sicher summary { cursor: pointer; font-weight: 700; padding: 8px 0; color: var(--lav-mittel); }
+  details.sicher p { font-size: 14px; margin: 6px 0 12px; }
+  details.sicher textarea {
+    width: 100%; min-height: 90px; border-radius: 12px; border: 1.5px solid var(--linie);
+    background: var(--grund); padding: 10px; font: 13px/1.4 ui-monospace, monospace;
+  }
+  .knopfreihe { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .meldung { font-size: 14px; margin-top: 8px; min-height: 1em; }
+  footer { font-size: 13px; color: var(--lav-mittel); margin-top: 22px; line-height: 1.5; }
+</style>
+<details class="sicher">
+  <summary>Sicherung</summary>
+  <p class="leise">Deine Termine und Noten liegen nur auf diesem Gerät. Kopier dir ab und zu eine Sicherung, zum Beispiel in eine Notiz.</p>
+  <textarea id="sicherText" placeholder="Hier eine Sicherung einfügen, um sie wiederherzustellen"></textarea>
+  <div class="knopfreihe">
+    <button class="knopf leer" id="kopieren">Sicherung kopieren</button>
+    <button class="knopf leer" id="einlesen">Sicherung einlesen</button>
+  </div>
+  <div class="meldung" id="meldung"></div>
+</details>
+
+<footer>
+  Die Lerntage folgen dem verteilten Lernen: mehrere kürzere Lerneinheiten an verschiedenen Tagen statt alles am Abend davor (Cepeda u. a. 2008; Dunlosky u. a. 2013). Die genauen Tagesabstände sind eine Faustregel, kein Gesetz.
+</footer>
+
+</div>
+<div class="seite" id="s-noten">
+<style>
+  .stand { background: var(--lav-dunkel); color: #fff; box-shadow: none; }
+  .stand h2 { color: #fff; margin: 0; font-size: 17px; }
+  .stand-zeile { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-top: 6px; }
+  .stand .klein { font-size: 14px; color: #CFC5EE; margin: 4px 0 0; }
+  .gross { font-size: 52px; font-weight: 800; line-height: 1; letter-spacing: -1px; }
+  .zeugnisreihe { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+  .zchip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 4px; border-radius: 999px; background: rgba(255,255,255,.1); font-size: 13px; }
+  .zchip b { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: 13px; }
+  .modus { display: flex; gap: 6px; background: var(--grund); padding: 4px; border-radius: 14px; box-shadow: 0 0 0 1px var(--linie); }
+  .modus button { flex: 1; border: none; background: none; border-radius: 10px; min-height: 42px; cursor: pointer; font-weight: 700; color: var(--lav-mittel); }
+  .modus button.aktiv { background: #fff; color: var(--lav-dunkel); box-shadow: 0 1px 3px rgba(59,47,92,.18); }
+  .modus-info { font-size: 13px; color: var(--lav-mittel); margin: 8px 0 0; }
+  .fach-karte { padding: 0; overflow: hidden; }
+  .fach-kopf { display: flex; align-items: center; gap: 12px; padding: 14px 16px; width: 100%; background: none; border: none; cursor: pointer; text-align: left; }
+  .fach-farbe { width: 10px; align-self: stretch; border-radius: 5px; flex: none; }
+  .fach-kopf .info b { font-size: 17px; }
+  .fach-zahlen { text-align: right; flex: none; }
+  .fach-zahlen small { display: block; font-size: 12px; color: var(--lav-mittel); }
+  .zeugnis-badge { display: inline-grid; place-items: center; min-width: 44px; height: 44px; padding: 0 8px; border-radius: 14px; font-size: 20px; font-weight: 800; }
+  .fach-inhalt { padding: 0 16px 16px; display: none; }
+  .fach-karte.offen .fach-inhalt { display: block; }
+  .gruppe { font-size: 13px; font-weight: 700; color: var(--lav-mittel); margin-top: 4px; }
+  .notenreihe { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; }
+  .note { border: none; border-radius: 10px; padding: 6px 10px; min-height: 38px; font-weight: 800; cursor: pointer; background: var(--grund); box-shadow: 0 0 0 1px var(--linie); color: var(--lav-dunkel); }
+  .note.ka { background: var(--lav-hell); box-shadow: 0 0 0 1.5px var(--lav); }
+  .note small { font-weight: 400; color: var(--lav-mittel); margin-left: 4px; }
+  .teilnoten { display: flex; gap: 8px; margin: 4px 0 12px; flex-wrap: wrap; }
+  .teilnoten span { font-size: 13px; background: var(--grund); border-radius: 10px; padding: 6px 10px; }
+  .eingabe-zeile { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
+  .notenknoepfe { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; width: 100%; }
+  .notenknoepfe button, .tendenz button { min-height: 44px; border: none; border-radius: 12px; cursor: pointer; font-weight: 800; font-size: 17px; background: var(--grund); box-shadow: 0 0 0 1px var(--linie); color: var(--lav-dunkel); }
+  .tendenz { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; width: 100%; }
+  .tendenz button.aktiv { background: var(--lav-hell); box-shadow: 0 0 0 1.5px var(--lav); }
+  .eingabe-zeile .wahl { width: 100%; }
+  .eingabe-zeile .wahl label { padding: 8px 6px; font-size: 14px; }
+  .komma-zeile { display: flex; gap: 8px; width: 100%; }
+  .komma-zeile input { flex: 1; min-height: 44px; border-radius: 12px; border: 1.5px solid var(--linie); background: var(--grund); padding: 8px 12px; font-size: 16px; }
+  .komma-zeile .knopf { flex: none; }
+  .klein-fehler { color: #B3405A; font-size: 13px; min-height: 1em; margin-top: 6px; }
+  .fach-fuss { display: flex; justify-content: flex-end; align-items: center; margin-top: 8px; font-size: 13px; color: var(--lav-mittel); gap: 6px; flex-wrap: wrap; }
+  .textknopf { background: none; border: none; color: var(--lav-mittel); text-decoration: underline; cursor: pointer; min-height: 44px; padding: 0 4px; font-size: 13px; }
+  .schnellwahl { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .schnellwahl button { border: none; border-radius: 999px; padding: 8px 12px; min-height: 40px; cursor: pointer; background: var(--grund); box-shadow: 0 0 0 1px var(--linie); font-weight: 700; color: var(--lav-dunkel); }
+  .neues-fach { display: none; gap: 10px; margin-top: 12px; }
+  .neues-fach.offen { display: grid; }
+</style>
+<section class="karte stand" aria-live="polite">
+  <h2>Zeugnis</h2>
+  <div class="stand-zeile">
+    <div>
+      <p class="klein" id="standInfo">Noch keine Noten</p>
+      <p class="klein" id="standGenau"></p>
+    </div>
+    <div class="gross" id="standSchnitt">–</div>
+  </div>
+  <div class="zeugnisreihe" id="zeugnisReihe"></div>
+</section>
+
+<section class="karte">
+  <h2 style="margin-bottom:8px">Tendenz</h2>
+  <div class="modus" role="radiogroup" id="modus">
+    <button data-wert="0.33" role="radio">0,33</button>
+    <button data-wert="0.3" role="radio">0,3</button>
+    <button data-wert="0.25" role="radio">0,25</button>
+  </div>
+  <p class="modus-info" id="modusInfo"></p>
+</section>
+
+<section class="karte">
+  <div class="zeile">
+    <h2 style="margin:0">Fächer</h2>
+    <button class="knopf pfirsich" id="fachKnopf" aria-expanded="false">+ Fach</button>
+  </div>
+  <div class="schnellwahl" id="schnellwahl"></div>
+  <form class="neues-fach" id="fachForm" novalidate>
+    <div class="feld">
+      <label for="fachName">Name</label>
+      <input id="fachName" list="faecher" placeholder="Geschichte" autocomplete="off">
+    </div>
+    <p class="fehler" id="fachFehler"></p>
+    <button class="knopf" type="submit">Fach anlegen</button>
+  </form>
+</section>
+
+<div id="fachListe"></div>
+
+<footer>
+  So rechnet die App, nach § 61 der Übergreifenden Schulordnung RLP: In Deutsch, Englisch, Französisch und Mathe zählen die Klassenarbeiten zusammen 50 % und alle anderen Noten zusammen 50 %. In allen anderen Fächern zählen nur die anderen Noten. Die ganze Zeugnisnote ist eine Schätzung: Die Lehrkraft darf Noten unterschiedlich gewichten und rundet selbst. Liegt ein Schnitt nah an der Grenze, zeigt die App beide möglichen Noten.
+</footer>
+</div>
+</main>
+
+<nav class="menue" aria-label="Seiten">
+  <button data-seite="heute" class="aktiv">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
+    Heute
+  </button>
+  <button data-seite="termine">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+    Termine
+  </button>
+  <button data-seite="noten">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6"/></svg>
+    Noten
+  </button>
+</nav>
+
+<script>
+{
+/* ---------- Grundlagen ---------- */
+const TAG = 86400000;
+const heute0 = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
+const ausText = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const zuText = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+const tageZwischen = (a, b) => Math.round((b - a) / TAG);
+const schoen = (d) => d.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" });
+
+/* ---------- Fächerfarben: Pastell, passend zu Lavendel & Pfirsich ---------- */
+const PASTELL = [
+  ["#BFE6D3", "#24573F"], ["#C9DDF2", "#1F4466"], ["#F4C9D6", "#6E2840"],
+  ["#F6E3A9", "#5E4A0C"], ["#D9CCF2", "#3B2F5C"], ["#F9D2B8", "#6B3A1F"], ["#CFE8E8", "#1E5254"]
+];
+const FESTE = { mathe: 0, deutsch: 2, englisch: 1, "französisch": 3, latein: 5, spanisch: 3, biologie: 6,
+  chemie: 4, physik: 1, geschichte: 5, erdkunde: 0, politik: 4, kunst: 2, musik: 3, informatik: 6, religion: 4, ethik: 4 };
+const fachFarbe = (fach) => {
+  const k = fach.toLowerCase().trim();
+  if (k in FESTE) return PASTELL[FESTE[k]];
+  let h = 0; for (const c of fach.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return PASTELL[h % PASTELL.length];
+};
+
+/* ---------- Lernplan: wie viele Tage vorher? (Faustregel nach verteiltem Lernen) ---------- */
+const PLAN = {
+  arbeit:  { leicht: [5, 2, 1],     mittel: [7, 4, 2, 1],     schwer: [10, 7, 4, 2, 1] },
+  hue:     { leicht: [2, 1],        mittel: [3, 1],           schwer: [5, 3, 1] },
+  vortrag: { leicht: [7, 3, 1],     mittel: [10, 6, 3, 1],    schwer: [14, 9, 5, 2, 1] },
+  abgabe:  { leicht: [5, 2, 1],     mittel: [8, 4, 2, 1],     schwer: [12, 8, 4, 2, 1] },
+  sonst:   { leicht: [4, 1],        mittel: [6, 3, 1],        schwer: [9, 5, 2, 1] }
+};
+const ARTNAME = { arbeit: "Klassenarbeit", hue: "HÜ / Test", vortrag: "Vortrag", abgabe: "Schriftliche Abgabe", sonst: "Sonstiges" };
+const artName = (t) => t.art === "sonst" && t.was ? esc(t.was) : ARTNAME[t.art];
+const SCHWERNAME = { leicht: "leicht", mittel: "mittel", schwer: "schwer" };
+
+const ANTEIL = (x) => x <= 0.26 ? "ein Viertel" : x <= 0.4 ? "ein Drittel" : x <= 0.55 ? "die Hälfte" : x <= 0.7 ? "zwei Drittel" : "drei Viertel";
+
+function aufgabe(art, nr, anzahl) {
+  const letzte = nr === anzahl - 1;
+  if (anzahl === 1) return "Heute alles schaffen, was geht";
+  if (art === "abgabe") {
+    if (anzahl === 2) return nr === 0 ? "Gliederung machen und Rohfassung schreiben" : "Überarbeiten und Korrektur lesen, dann abgabebereit";
+    if (letzte) return "Korrektur lesen: Rechtschreibung, Form, Quellen. Dann abgabebereit";
+    if (nr === 0) return anzahl === 3 ? "Aufgabe genau lesen, Gliederung machen, mit dem Schreiben beginnen" : "Aufgabe genau lesen und Gliederung machen";
+    if (nr === anzahl - 2) return anzahl === 3 ? "Rohfassung fertig schreiben und überarbeiten" : "Überarbeiten: Ist alles verständlich und vollständig?";
+    return nr === 1 ? "Rohfassung beginnen" : "Rohfassung fertig schreiben";
+  }
+  if (art === "sonst") {
+    // passt für alles: Buch lesen, Text schreiben, Projekt basteln …
+    if (nr === 0) return "Starten: klären, was genau zu tun ist, und in Teile aufteilen";
+    if (letzte) return "Letzter Check: alles fertig und bereit?";
+    return "Bis heute etwa " + ANTEIL(nr / (anzahl - 1)) + " geschafft haben";
+  }
+  if (art === "vortrag") {
+    if (letzte) return "Generalprobe laut halten, dann früh schlafen";
+    if (nr === 0) return "Thema eingrenzen und Gliederung machen";
+    if (nr === anzahl - 2) return "Probe halten, laut und mit Uhr";
+    return "Folien oder Karteikarten bauen";
+  }
+  if (letzte) return "Nur kurz wiederholen, dann früh schlafen";
+  if (nr === 0) return "Überblick verschaffen und erster Selbsttest";
+  return "Selbsttest: Aufgaben ohne Hilfe lösen, dann kontrollieren";
+}
+
+function lerntage(t) {
+  const ziel = ausText(t.datum);
+  const erstellt = ausText(t.erstellt);
+  const restBeiErstellung = tageZwischen(erstellt, ziel);
+  const abstaende = PLAN[t.art][t.schwer].filter(a => a <= restBeiErstellung);
+  const tage = abstaende.map(a => new Date(ziel.getFullYear(), ziel.getMonth(), ziel.getDate() - a));
+  const verpasst = PLAN[t.art][t.schwer].some(a => a > restBeiErstellung);
+  const aufholen = verpasst && restBeiErstellung > 0 && !abstaende.includes(restBeiErstellung);
+  if (aufholen) tage.unshift(erstellt);
+  return tage.map((tag, i) => ({
+    tag,
+    text: (aufholen && i === 0 ? "Spät dran! " : "") + aufgabe(t.art, i, tage.length)
+  }));
+}
+
+/* ---------- Speichern (nur auf diesem Gerät) ---------- */
+const SCHLUESSEL = "lernplaner.termine.v1";
+let termine = [];
+try { termine = JSON.parse(localStorage.getItem(SCHLUESSEL) || "[]"); } catch (e) { termine = []; }
+if (!Array.isArray(termine)) termine = [];
+function speichern() { try { localStorage.setItem(SCHLUESSEL, JSON.stringify(termine)); } catch (e) {} }
+
+/* ---------- Kopf ---------- */
+const jetzt = new Date();
+const std = jetzt.getHours();
+/* Tageszeit für das Farbkonzept */
+function tageszeit() {
+  const s = new Date().getHours();
+  document.documentElement.dataset.zeit = s >= 5 && s < 11 ? "morgen" : s >= 11 && s < 17 ? "tag" : s >= 17 && s < 21 ? "abend" : "nacht";
+}
+tageszeit();
+setInterval(tageszeit, 5 * 60 * 1000);
+document.getElementById("gruss").textContent = std < 11 ? "Guten Morgen!" : std < 18 ? "Hallo!" : "Guten Abend!";
+document.getElementById("datum").textContent = jetzt.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+
+/* ---------- Anzeigen ---------- */
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function zeichnen() {
+  const h = heute0();
+  // alte Termine (vorbei) ausblenden
+  const aktiv = termine.filter(t => tageZwischen(h, ausText(t.datum)) >= 0)
+                       .sort((a, b) => ausText(a.datum) - ausText(b.datum));
+
+  // Heute lernen (mit Abhaken und Nachholen)
+  const heuteDinge = [], spaeter = [];
+  aktiv.forEach(t => {
+    const erl = new Set(t.erledigt || []);
+    const plan = lerntage(t);
+    const verpasst = plan.filter(s => tageZwischen(h, s.tag) < 0 && !erl.has(zuText(s.tag)));
+    const marke = [...erl].find(k => k.startsWith("N:" + zuText(h) + ":"));
+    if (verpasst.length) {
+      const s = verpasst[verpasst.length - 1];
+      const keys = verpasst.map(v => zuText(v.tag));
+      heuteDinge.push({ t, s, keys: ["N:" + zuText(h) + ":" + keys.join("|"), ...keys], fertig: false, nachholen: verpasst.length });
+    } else if (marke) {
+      // heute schon nachgeholt: abgehakt stehen lassen
+      const keys = marke.split(":")[2].split("|");
+      const s = plan.find(p => zuText(p.tag) === keys[keys.length - 1]) || { tag: h, text: "" };
+      heuteDinge.push({ t, s, keys: [marke, ...keys], fertig: true, nachholen: keys.length });
+    }
+    plan.forEach(s => {
+      const d = tageZwischen(h, s.tag);
+      if (d === 0) heuteDinge.push({ t, s, keys: [zuText(s.tag)], fertig: erl.has(zuText(s.tag)) });
+      else if (d > 0 && d <= 7) spaeter.push({ t, s, d });
+    });
+  });
+  heuteDinge.sort((x, y) => x.fertig - y.fertig);
+  const hl = document.getElementById("heuteListe");
+  if (!termine.length) {
+    hl.innerHTML = `<div class="ruhe leise">Trag unter „Termine“ deinen ersten Termin ein. Dann siehst du hier, wann du lernen solltest.</div><button class="knopf pfirsich" data-gehe="termine" style="margin-top:8px">Zu den Terminen</button>`;
+  } else if (!heuteDinge.length) {
+    hl.innerHTML = `<div class="ruhe leise">Heute steht nichts an. Genieß den freien Tag!</div>`;
+  } else {
+    const alleFertig = heuteDinge.every(x => x.fertig);
+    hl.innerHTML = heuteDinge.map(({ t, s, keys, fertig, nachholen }) => {
+      const [bg] = fachFarbe(t.fach);
+      const rest = tageZwischen(h, ausText(t.datum));
+      const titel = nachholen
+        ? `Nachholen: ${esc(t.fach)} (${artName(t)} in ${rest} ${rest === 1 ? "Tag" : "Tagen"})`
+        : `${esc(t.fach)}: ${artName(t)} in ${rest} ${rest === 1 ? "Tag" : "Tagen"}`;
+      const extra = nachholen ? ` <i>(verpasst am ${schoen(s.tag)}${nachholen > 1 ? ", dazu " + (nachholen - 1) + " frühere" : ""})</i>` : "";
+      return `<div class="sitzung${fertig ? " fertig" : ""}${nachholen ? " nach" : ""}">
+        <button class="haken" style="--farbe:${bg}" data-id="${esc(t.id)}" data-keys="${keys.join(",")}" aria-pressed="${fertig}" aria-label="${fertig ? "Abhaken rückgängig" : "Abhaken"}: ${esc(t.fach)}"><span class="kreis">✓</span><span class="haken-text">${fertig ? "erledigt" : "abhaken"}</span></button>
+        <div><b>${titel}</b><span>${esc(s.text)}${extra}</span></div></div>`;
+    }).join("") + (alleFertig ? `<div class="geschafft">Alles erledigt für heute. Stark!</div>` : "");
+  }
+  spaeter.sort((a, b) => a.d - b.d);
+  document.getElementById("demnaechst").innerHTML = spaeter.length
+    ? "<b>Nächste Lerntage</b>" + spaeter.slice(0, 4).map(({ t, s }) => `<div>${schoen(s.tag)} · ${esc(t.fach)} (${artName(t)})</div>`).join("")
+    : "";
+
+  // Terminliste mit Countdown-Ring
+  const tl = document.getElementById("terminListe");
+  if (!aktiv.length) {
+    tl.innerHTML = `<div class="leer-hinweis">Noch keine Termine. Tipp auf „+ Eintragen“.</div>`;
+    return;
+  }
+  const U = 2 * Math.PI * 25;
+  tl.innerHTML = aktiv.map(t => {
+    const ziel = ausText(t.datum);
+    const rest = tageZwischen(h, ziel);
+    const gesamt = Math.max(1, tageZwischen(ausText(t.erstellt), ziel));
+    const anteil = Math.min(1, Math.max(0.04, 1 - rest / gesamt));
+    const [bg, fg] = fachFarbe(t.fach);
+    const planT = lerntage(t);
+    const erlT = new Set(t.erledigt || []);
+    const geschafft = planT.filter(s => erlT.has(zuText(s.tag))).length;
+    const naechster = planT.find(s => tageZwischen(h, s.tag) >= 0 && !erlT.has(zuText(s.tag)));
+    return `<div class="termin">
+      <div class="ring" aria-label="noch ${rest} Tage">
+        <svg viewBox="0 0 58 58"><circle class="bahn" cx="29" cy="29" r="25"/>
+          <circle class="fuell" cx="29" cy="29" r="25" stroke="${bg}" stroke-dasharray="${U.toFixed(1)}" stroke-dashoffset="${U.toFixed(1)}" data-ziel="${(U * (1 - anteil)).toFixed(1)}"/></svg>
+        <div class="zahl"><div><b>${rest}</b><small>${rest === 1 ? "Tag" : "Tage"}</small></div></div>
+      </div>
+      <div class="info">
+        <b>${esc(t.fach)}</b>
+        <div><span class="chip" style="background:${bg};color:${fg}">${artName(t)}</span>${schoen(ziel)} · ${SCHWERNAME[t.schwer]}</div>
+        <div>Lerntage erledigt: ${geschafft} von ${planT.length}</div>
+        <div>${rest === 0 ? "Heute! Viel Erfolg!" : naechster ? "Nächster Lerntag: " + (tageZwischen(h, naechster.tag) === 0 ? "heute" : schoen(naechster.tag)) : ""}</div>
+      </div>
+      <div class="aktionen">
+        <button class="stift" data-id="${esc(t.id)}" aria-label="${esc(t.fach)} bearbeiten"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg></button>
+        <button class="weg" data-id="${esc(t.id)}" aria-label="${esc(t.fach)} löschen">×</button>
+      </div>
+    </div>`;
+  }).join("");
+  // Ring weich füllen
+  requestAnimationFrame(() => requestAnimationFrame(() =>
+    tl.querySelectorAll(".fuell").forEach(c => c.setAttribute("stroke-dashoffset", c.dataset.ziel))
+  ));
+}
+
+/* ---------- Abhaken ---------- */
+document.getElementById("heuteListe").addEventListener("click", (e) => {
+  const b = e.target.closest(".haken"); if (!b) return;
+  const t = termine.find(x => x.id === b.dataset.id); if (!t) return;
+  const keys = b.dataset.keys.split(",");
+  const erl = new Set(t.erledigt || []);
+  const allesDa = keys.every(k => erl.has(k));
+  keys.forEach(k => allesDa ? erl.delete(k) : erl.add(k));
+  t.erledigt = [...erl];
+  speichern(); zeichnen();
+});
+
+/* ---------- Eintragen ---------- */
+const form = document.getElementById("formular");
+const neuKnopf = document.getElementById("neuKnopf");
+const datumFeld = document.getElementById("datum2");
+const fehler = document.getElementById("fehler");
+datumFeld.min = zuText(heute0());
+
+let bearbeiteId = null;
+const speicherKnopf = form.querySelector("button[type=submit]");
+function formularZu() {
+  form.reset(); form.art.value = "arbeit"; form.schwer.value = "mittel";
+  bearbeiteId = null; speicherKnopf.textContent = "Speichern"; fehler.textContent = ""; wasZeigen();
+  form.classList.remove("offen"); neuKnopf.textContent = "+ Eintragen"; neuKnopf.setAttribute("aria-expanded", false);
+}
+function formularAuf() {
+  form.classList.add("offen"); neuKnopf.textContent = "Schließen"; neuKnopf.setAttribute("aria-expanded", true);
+}
+neuKnopf.addEventListener("click", () => {
+  if (form.classList.contains("offen")) { formularZu(); return; }
+  formularAuf(); document.getElementById("fach").focus();
+});
+const wasFeld = document.getElementById("wasFeld");
+const wasInput = document.getElementById("was");
+const wasZeigen = () => { wasFeld.hidden = form.art.value !== "sonst"; };
+form.addEventListener("input", () => { fehler.textContent = ""; wasZeigen(); });
+form.addEventListener("change", wasZeigen);
+form.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const fach = document.getElementById("fach").value.trim();
+  const datum = datumFeld.value;
+  const was = form.art.value === "sonst" ? wasInput.value.trim() : "";
+  if (!fach) { fehler.textContent = "Trag ein Fach ein."; return; }
+  if (!datum) { fehler.textContent = "Wähl ein Datum."; return; }
+  if (ausText(datum) < heute0()) { fehler.textContent = "Das Datum liegt schon in der Vergangenheit."; return; }
+  const alt = bearbeiteId && termine.find(t => t.id === bearbeiteId);
+  if (alt) {
+    // neues Datum oder neue Art: Plan ab heute neu berechnen
+    const neuPlan = alt.datum !== datum || alt.art !== form.art.value || alt.schwer !== form.schwer.value;
+    Object.assign(alt, { art: form.art.value, fach, datum, schwer: form.schwer.value, was: was });
+    if (neuPlan) { alt.erstellt = zuText(heute0()); alt.erledigt = []; }
+  } else {
+    termine.push({
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      art: form.art.value, fach, datum, schwer: form.schwer.value, was, erstellt: zuText(heute0()), erledigt: []
+    });
+  }
+  speichern();
+  formularZu();
+  zeichnen();
+});
+document.getElementById("terminListe").addEventListener("click", (e) => {
+  const st = e.target.closest(".stift");
+  if (st) {
+    const t = termine.find(x => x.id === st.dataset.id); if (!t) return;
+    bearbeiteId = t.id;
+    form.art.value = t.art; form.schwer.value = t.schwer;
+    document.getElementById("fach").value = t.fach; datumFeld.value = t.datum;
+    wasInput.value = t.was || ""; wasZeigen();
+    speicherKnopf.textContent = "Änderungen speichern";
+    formularAuf(); window.scrollTo({ top: 0, behavior: "smooth" });
+    return;
+  }
+  const b = e.target.closest(".weg"); if (!b) return;
+  termine = termine.filter(t => t.id !== b.dataset.id);
+  speichern(); zeichnen();
+});
+
+/* ---------- Sicherung ---------- */
+const meldung = document.getElementById("meldung");
+const sicherText = document.getElementById("sicherText");
+document.getElementById("kopieren").addEventListener("click", async () => {
+  const text = JSON.stringify({ termine, faecher });
+  sicherText.value = text;
+  try { await navigator.clipboard.writeText(text); meldung.textContent = "Kopiert. Füg sie jetzt in eine Notiz ein."; }
+  catch (e) { sicherText.select(); meldung.textContent = "Kopieren ging nicht automatisch. Der Text ist markiert, kopier ihn selbst."; }
+});
+document.getElementById("einlesen").addEventListener("click", () => {
+  try {
+    const roh = JSON.parse(sicherText.value.trim());
+    const daten = Array.isArray(roh) ? roh : (roh && Array.isArray(roh.termine) ? roh.termine : null);
+    if (!daten || !daten.every(t => t && t.fach && t.datum && PLAN[t.art] && PLAN[t.art][t.schwer])) throw 0;
+    if (roh && Array.isArray(roh.faecher)) {
+      const da = new Set(faecher.map(f => f.id));
+      roh.faecher.forEach(f => { if (f && f.id && f.name && Array.isArray(f.noten) && !da.has(f.id)) faecher.push(f); });
+      notenSichern(); notenZeichnen();
+    }
+    const vorhanden = new Set(termine.map(t => t.id));
+    daten.forEach(t => { if (!vorhanden.has(t.id)) termine.push({ ...t, erstellt: t.erstellt || zuText(heute0()) }); });
+    speichern(); zeichnen();
+    meldung.textContent = "Sicherung eingelesen.";
+  } catch (e) { meldung.textContent = "Das sieht nicht nach einer Sicherung aus. Füg den ganzen kopierten Text ein."; }
+});
+
+/* ---------- Lerntipp des Tages ---------- */
+const TIPPS = [
+  ["Mach heute mal etwas Verrücktes: Erklär den Stoff deinem Haustier oder Kuscheltier, als wäre es neu in der Klasse. Wer lernt, um es anderen beizubringen, versteht es oft besser.", "Fiorella & Mayer, 2013"],
+  ["Buch zu! Schreib auf, was du noch weißt, und schau erst danach nach. Sich selbst abfragen bringt mehr als nochmal lesen.", "Roediger & Karpicke, 2006"],
+  ["Lieber 3 × 20 Minuten an verschiedenen Tagen als 1 × 60 Minuten am Abend vorher. So bleibt der Stoff länger hängen.", "Cepeda u. a., 2008"],
+  ["Textmarker fühlt sich fleißig an, bringt aber wenig. Mach aus dem Text lieber 5 Fragen und beantworte sie.", "Dunlosky u. a., 2013"],
+  ["Mach heute mal etwas Verrücktes: Rate die Antworten, bevor du das Kapitel liest. Selbst falsche Vermutungen helfen dir danach beim Merken.", "Richland, Kornell & Kao, 2009"],
+  ["Frag bei jedem Fakt: „Warum ist das so?“ Wer Gründe sucht, merkt sich mehr.", "Dunlosky u. a., 2013"],
+  ["Schlaf ist Lernzeit: Nach dem Lernen sortiert dein Gehirn im Schlaf das Neue. Die Nacht durchzulernen schadet eher.", "Gais, Lucas & Born, 2006"],
+  ["Misch beim Üben verschiedene Aufgabenarten, statt viele gleiche hintereinander zu machen. Dann übst du auch zu erkennen, welcher Lösungsweg wann passt.", "Dunlosky u. a., 2013"],
+  ["Nach jedem Selbsttest sofort die richtige Lösung anschauen. Die Rückmeldung macht das Abfragen noch wirksamer.", "Butler & Roediger, 2008"],
+  ["Dein Gefühl täuscht: Nach dem dritten Lesen fühlst du dich sicher. Wer sich stattdessen abfragt, weiß nach einer Woche aber deutlich mehr.", "Roediger & Karpicke, 2006"],
+  ["Mach heute mal etwas Verrücktes: Nimm ein 2-Minuten-Erklärvideo zum Thema auf, als wärst du Lehrer. Laut zu erklären hilft beim Verstehen.", "Hoogerheide u. a., 2014"],
+  ["Erklär dir jeden Schritt selbst: „Ich mache das, weil …“. Das hilft, Lücken und Fehler zu finden.", "Dunlosky u. a., 2013"],
+  ["Gedächtnis-Dump: 5 Minuten lang alles zum Thema auf ein leeres Blatt schreiben, ohne Hilfe. Danach siehst du sofort, was fehlt.", "Roediger & Karpicke, 2006"],
+  ["Ein kurzer Mittagsschlaf nach dem Lernen kann das Gelernte festigen, besser als eine Pause am Handy.", "Cousins u. a., 2019"],
+  ["Mach heute mal etwas Verrücktes: Bau ein Quiz für deine Freunde und lasst euch gegenseitig abfragen.", "Roediger & Karpicke, 2006"],
+  ["Wiederhol auch alte Themen kurz. Klassenarbeiten fragen oft Stoff von vor Wochen, und Wiederholen mit Abstand schützt vor dem Vergessen.", "Cepeda u. a., 2008"],
+  ["Karteikarten richtig nutzen: Sag die Antwort laut, bevor du umdrehst. Nur anschauen zählt nicht als Abfragen.", "Dunlosky u. a., 2013"],
+  ["Nach dem Lernen ein paar Minuten mit geschlossenen Augen ausruhen statt gleich aufs Handy. Ruhe kann beim Festigen helfen.", "Studie in Nature and Science of Sleep, 2020"],
+  ["Mach heute mal etwas Verrücktes: Stell dir vor, du musst morgen das Thema der Klasse erklären. Allein diese Vorstellung lässt dich anders lernen.", "Fiorella & Mayer, 2013"],
+  ["Frag dich in beide Richtungen ab, also vom Begriff zur Erklärung und umgekehrt, und misch die Reihenfolge. Sonst lernst du nur die Reihenfolge auswendig.", "Dunlosky u. a., 2013"],
+  ["Schwieriges Fach? Fang früher an, nicht länger am Stück. Mehr Lerntage mit Abstand helfen mehr als ein Marathon.", "Cepeda u. a., 2008"],
+  ["Mach heute mal etwas Verrücktes: Sing den Lernstoff zu einer Melodie, die du kennst. Gesungenes merkt man sich oft besser als still Gelesenes.", "Quinlan & Taylor, 2013"],
+  ["Mach heute mal etwas Verrücktes: Lies die 5 wichtigsten Merksätze laut vor wie ein Fußballkommentator. Laut Gesprochenes bleibt besser hängen als still Gelesenes, wenn nur die wichtigen Sachen laut sind.", "MacLeod u. a., 2010"],
+  ["Mach heute mal etwas Verrücktes: Zeichne Begriffe, statt sie abzuschreiben. Strichmännchen reichen völlig. Gezeichnete Wörter merkt man sich oft deutlich besser.", "Wammes, Meade & Fernandes, 2016"],
+  ["Mach heute mal etwas Verrücktes: Bau einen Gedächtnispalast. Leg jeden Stichpunkt in Gedanken an einen Ort in deinem Zimmer, zum Beispiel aufs Bett, an die Tür oder ans Fenster. Zum Abrufen läufst du im Kopf durchs Zimmer.", "Twomey & Kroneisen, 2021"],
+  ["Mach heute mal etwas Verrücktes: Erfinde ein total absurdes Bild für die EINE Sache, die einfach nicht hängen bleiben will. Verrücktes wirkt am besten, wenn es zwischen normalem Stoff heraussticht, also nicht alles verrückt machen.", "McDaniel u. a., 1995"],
+  ["Mach heute mal etwas Verrücktes: Schreib einen Rap oder Reim über das Thema und trag ihn laut vor. Selbst Gemachtes und laut Gesagtes bleibt besser hängen.", "MacLeod u. a., 2010"]
+];
+const tagNr = Math.floor(Date.UTC(jetzt.getFullYear(), jetzt.getMonth(), jetzt.getDate()) / TAG);
+const [tt, tq] = TIPPS[tagNr % TIPPS.length];
+document.getElementById("tippText").textContent = tt;
+document.getElementById("tippQuelle").textContent = "Studie: " + tq;
+
+/* ---------- Notenrechner ---------- */
+const NOTEN_KEY = "lernplaner.noten.v2", MODUS_KEY = "lernplaner.notenmodus";
+const KA_FAECHER = ["deutsch", "englisch", "französisch", "franzoesisch", "franz", "mathe", "mathematik"];
+let faecher = [], tendenzWert = 0.33;
+try { faecher = JSON.parse(localStorage.getItem(NOTEN_KEY) || "[]"); } catch (e) { faecher = []; }
+if (!Array.isArray(faecher)) faecher = [];
+try { const m = localStorage.getItem(MODUS_KEY); if (m !== null && ["0.33", "0.3", "0.25"].includes(m)) tendenzWert = Number(m); } catch (e) {}
+const notenSichern = () => { try { localStorage.setItem(NOTEN_KEY, JSON.stringify(faecher)); } catch (e) {} };
+const offen = new Set();
+const NAME = ["", "sehr gut", "gut", "befriedigend", "ausreichend", "mangelhaft", "ungenügend"];
+const komma = (x, n = 2) => x.toFixed(n).replace(".", ",");
+const mittel = (a) => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
+// Kommanoten (z. B. 2,5) zählen genau so, wie die Lehrkraft sie gibt – unabhängig von der Plus/Minus-Einstellung
+const wert = (n) => n.fest != null ? n.fest : Math.min(6, Math.max(0.66, n.note + (n.tendenz === "+" ? -tendenzWert : n.tendenz === "-" ? tendenzWert : 0)));
+const notenText = (n) => n.fest != null ? String(n.fest).replace(".", ",") : n.note + (n.tendenz || "");
+function leseKomma(txt) {
+  const s = String(txt).trim().replace(",", ".");
+  if (!/^\d(\.\d{1,2})?$/.test(s)) return null;
+  const z = Number(s);
+  return z >= 1 && z <= 6 ? z : null;
+}
+
+function fachStand(f) {
+  const ka = f.noten.filter(n => n.art === "ka").map(wert);
+  const an = f.noten.filter(n => n.art !== "ka").map(wert);
+  const k = mittel(ka), a = mittel(an);
+  let schnitt = null, hinweis = "";
+  if (f.ka && k != null && a != null) schnitt = (k + a) / 2;
+  else if (f.ka && k != null) { schnitt = k; hinweis = "nur Klassenarbeiten bisher"; }
+  else if (a != null) { schnitt = a; if (f.ka) hinweis = "noch keine Klassenarbeit"; }
+  return { schnitt, k, a, hinweis };
+}
+// ganze Zeugnisnote schätzen: nah an x,5 → beide Noten möglich
+function zeugnis(s) {
+  if (s == null) return null;
+  const unten = Math.floor(s), rest = s - unten;
+  if (rest > 0.4 && rest < 0.6) return { a: Math.max(1, unten), b: Math.min(6, unten + 1), grenz: true, rund: Math.min(6, Math.max(1, Math.round(s))) };
+  const g = Math.min(6, Math.max(1, Math.round(s)));
+  return { a: g, b: g, grenz: false, rund: g };
+}
+const zText = (z) => z.grenz ? z.a + "–" + z.b : String(z.a);
+
+function notenZeichnen() {
+  // Modus
+  document.querySelectorAll("#modus button").forEach(b => {
+    const an = Number(b.dataset.wert) === tendenzWert;
+    b.classList.toggle("aktiv", an); b.setAttribute("aria-checked", an);
+  });
+  document.getElementById("modusInfo").textContent = `2+ zählt als ${komma(2 - tendenzWert)}, 2- als ${komma(2 + tendenzWert)}.`;
+  // Schnellwahl
+  const vorhanden = new Set(faecher.map(f => f.name.toLowerCase()));
+  const vorschlaege = ["Deutsch", "Englisch", "Französisch", "Mathe", "Biologie", "Chemie", "Physik", "Geschichte", "Erdkunde", "Sozialkunde", "Ethik", "Kunst", "Musik", "Sport", "Informatik"].filter(n => !vorhanden.has(n.toLowerCase()));
+  document.getElementById("schnellwahl").innerHTML = vorschlaege.length
+    ? vorschlaege.map(n => `<button data-neu="${esc(n)}">+ ${esc(n)}</button>`).join("") : "";
+  // Fächer
+  const liste = document.getElementById("fachListe");
+  const stande = [];
+  liste.innerHTML = faecher.map(f => {
+    const [bg, fg] = fachFarbe(f.name);
+    const st = fachStand(f), z = zeugnis(st.schnitt);
+    if (z) stande.push({ f, st, z });
+    const ka = f.noten.filter(n => n.art === "ka"), an = f.noten.filter(n => n.art !== "ka");
+    const chip = (n) => `<button class="note${n.art === "ka" ? " ka" : ""}" data-note="${esc(n.id)}" aria-label="Note ${notenText(n)} löschen">${notenText(n)}<small>×</small></button>`;
+    const sel = f.wahl || { note: null, tendenz: "", art: f.ka ? "ka" : "andere" };
+    return `<section class="karte fach-karte${offen.has(f.id) ? " offen" : ""}" data-id="${esc(f.id)}">
+      <button class="fach-kopf" aria-expanded="${offen.has(f.id)}">
+        <span class="fach-farbe" style="background:${bg}"></span>
+        <div class="info"><b>${esc(f.name)}</b><div>${st.schnitt != null ? "Stand " + komma(st.schnitt) : "noch keine Noten"}${st.hinweis ? " · " + st.hinweis : ""}</div></div>
+        <div class="fach-zahlen">${z ? `<span class="zeugnis-badge" style="background:${bg};color:${fg}">${zText(z)}</span><small>Zeugnis</small>` : ""}</div>
+      </button>
+      <div class="fach-inhalt">
+        ${f.ka ? `<div class="teilnoten"><span>Klassenarbeiten: <b>${st.k != null ? komma(st.k) : "–"}</b> · 50 %</span><span>Andere: <b>${st.a != null ? komma(st.a) : "–"}</b> · 50 %</span></div>
+        <div class="gruppe">Klassenarbeiten (${ka.length} von 2)</div><div class="notenreihe">${ka.map(chip).join("") || '<span class="leise" style="font-size:14px">noch keine</span>'}</div>` : ""}
+        <div class="gruppe">${f.ka ? "Andere Noten (mündlich, Epo, HÜ …)" : "Noten (mündlich, Epo, Tests …) · zählen 100 %"}</div>
+        <div class="notenreihe">${an.map(chip).join("") || '<span class="leise" style="font-size:14px">noch keine</span>'}</div>
+        <div class="eingabe-zeile">
+          ${f.ka ? `<div class="wahl" role="radiogroup">
+            <label><input type="radio" name="art-${esc(f.id)}" value="ka"${sel.art === "ka" ? " checked" : ""}>Klassenarbeit</label>
+            <label><input type="radio" name="art-${esc(f.id)}" value="andere"${sel.art !== "ka" ? " checked" : ""}>Andere Note</label>
+          </div>` : ""}
+          <div class="notenknoepfe">${[1, 2, 3, 4, 5, 6].map(n => `<button data-neue-note="${n}" aria-label="Note ${n} eintragen">${n}</button>`).join("")}</div>
+          <div class="tendenz">${["+", "", "-"].map(t => `<button data-tendenz="${t}" class="${(sel.tendenz || "") === t ? "aktiv" : ""}" aria-pressed="${(sel.tendenz || "") === t}">${t === "" ? "glatt" : t}</button>`).join("")}</div>
+        </div>
+          <div class="komma-zeile">
+            <input class="komma-feld" inputmode="decimal" placeholder="Kommanote, z. B. 2,5" aria-label="Kommanote eintragen" autocomplete="off">
+            <button class="knopf leer" data-komma="1">Dazu</button>
+          </div>
+        </div>
+        <div class="klein-fehler"></div>
+        <div class="fach-fuss">
+          <span><button class="textknopf" data-aktion="leeren">Neues Halbjahr (Noten leeren)</button>
+          <button class="textknopf" data-aktion="loeschen">Fach löschen</button></span>
+        </div>
+      </div>
+    </section>`;
+  }).join("") || `<div class="karte leer-hinweis">Tipp oben auf ein Fach, um es anzulegen. Deutsch, Englisch, Französisch und Mathe bekommen automatisch Klassenarbeiten.</div>`;
+  // Gesamt
+  const zs = stande.map(x => x.z.grenz ? (x.z.a + x.z.b) / 2 : x.z.a);
+  const genau = mittel(stande.map(x => x.st.schnitt));
+  document.getElementById("standSchnitt").textContent = zs.length ? komma(mittel(zs)) : "–";
+  document.getElementById("standInfo").textContent = zs.length
+    ? `Zeugnisschnitt aus ${zs.length} ${zs.length === 1 ? "Fach" : "Fächern"}` : "Noch keine Noten";
+  document.getElementById("standGenau").textContent = genau != null ? `Ohne Runden: ${komma(genau)}` : "";
+  document.getElementById("zeugnisReihe").innerHTML = stande.map(({ f, z }) => {
+    const [bg, fg] = fachFarbe(f.name);
+    return `<span class="zchip"><b style="background:${bg};color:${fg}">${zText(z)}</b>${esc(f.name)}</span>`;
+  }).join("");
+}
+
+document.getElementById("modus").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-wert]"); if (!b) return;
+  tendenzWert = Number(b.dataset.wert);
+  try { localStorage.setItem(MODUS_KEY, b.dataset.wert); } catch (err) {}
+  notenZeichnen();
+});
+function fachAnlegen(name) {
+  name = name.trim();
+  if (!name) return "Trag einen Namen ein.";
+  if (faecher.some(f => f.name.toLowerCase() === name.toLowerCase())) return "Dieses Fach gibt es schon.";
+  const id = "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  faecher.push({ id, name, ka: KA_FAECHER.includes(name.toLowerCase()), noten: [] });
+  offen.clear(); offen.add(id);
+  notenSichern(); notenZeichnen();
+  return "";
+}
+document.getElementById("schnellwahl").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-neu]"); if (b) fachAnlegen(b.dataset.neu);
+});
+const fachForm = document.getElementById("fachForm"), fachKnopf = document.getElementById("fachKnopf");
+fachKnopf.addEventListener("click", () => {
+  const o = fachForm.classList.toggle("offen");
+  fachKnopf.textContent = o ? "Schließen" : "+ Fach"; fachKnopf.setAttribute("aria-expanded", o);
+  if (o) document.getElementById("fachName").focus();
+});
+fachForm.addEventListener("input", () => { document.getElementById("fachFehler").textContent = ""; });
+fachForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const fehlerText = fachAnlegen(document.getElementById("fachName").value);
+  document.getElementById("fachFehler").textContent = fehlerText;
+  if (!fehlerText) { fachForm.reset(); fachForm.classList.remove("offen"); fachKnopf.textContent = "+ Fach"; fachKnopf.setAttribute("aria-expanded", false); }
+});
+const fachListe = document.getElementById("fachListe");
+fachListe.addEventListener("click", (e) => {
+  const karte = e.target.closest(".fach-karte"); if (!karte) return;
+  const f = faecher.find(x => x.id === karte.dataset.id); if (!f) return;
+  f.wahl = f.wahl || { tendenz: "", art: f.ka ? "ka" : "andere" };
+  const radio = karte.querySelector("input[type=radio]:checked");
+  if (radio) f.wahl.art = radio.value;
+  const fehlerEl = karte.querySelector(".klein-fehler");
+  if (e.target.closest(".fach-kopf")) { offen.has(f.id) ? offen.delete(f.id) : offen.add(f.id); notenZeichnen(); return; }
+  const t = e.target.closest("[data-tendenz]");
+  if (t) { f.wahl.tendenz = t.dataset.tendenz; notenZeichnen(); return; }
+  const nn = e.target.closest("[data-neue-note]");
+  if (nn) {
+    const art = f.ka ? f.wahl.art : "andere";
+    if (art === "ka" && f.noten.filter(n => n.art === "ka").length >= 2) { if (fehlerEl) fehlerEl.textContent = "Es sind schon 2 Klassenarbeiten eingetragen. Lösch erst eine."; return; }
+    const note = Number(nn.dataset.neueNote);
+    let tend = f.wahl.tendenz || "";
+    if ((note === 6 && tend === "-")) tend = "";
+    f.noten.push({ id: "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), note, tendenz: tend, art });
+    f.wahl.tendenz = "";
+    notenSichern(); notenZeichnen(); return;
+  }
+  if (e.target.closest("[data-komma]")) { kommaEintragen(karte, f); return; }
+  const note = e.target.closest(".note");
+  if (note) { f.noten = f.noten.filter(n => n.id !== note.dataset.note); notenSichern(); notenZeichnen(); return; }
+  const akt = e.target.closest("[data-aktion]");
+  if (akt) {
+    if (!akt.dataset.sicher) { akt.dataset.sicher = "1"; akt.textContent = akt.dataset.aktion === "leeren" ? "Wirklich alle Noten leeren?" : "Wirklich löschen?"; return; }
+    if (akt.dataset.aktion === "leeren") f.noten = []; else faecher = faecher.filter(x => x.id !== f.id);
+    notenSichern(); notenZeichnen();
+  }
+});
+function kommaEintragen(karte, f) {
+  const feld = karte.querySelector(".komma-feld"), fehlerEl = karte.querySelector(".klein-fehler");
+  const z = leseKomma(feld.value);
+  if (z == null) { fehlerEl.textContent = "Gib eine Note zwischen 1 und 6 ein, zum Beispiel 2,5 oder 3,25."; feld.focus(); return; }
+  const radio = karte.querySelector("input[type=radio]:checked");
+  const art = f.ka ? (radio ? radio.value : (f.wahl && f.wahl.art) || "ka") : "andere";
+  if (art === "ka" && f.noten.filter(n => n.art === "ka").length >= 2) { fehlerEl.textContent = "Es sind schon 2 Klassenarbeiten eingetragen. Lösch erst eine."; return; }
+  f.wahl = f.wahl || { tendenz: "" }; f.wahl.art = art;
+  f.noten.push({ id: "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), note: Math.round(z), tendenz: "", fest: z, art });
+  notenSichern(); notenZeichnen();
+}
+fachListe.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || !e.target.classList.contains("komma-feld")) return;
+  e.preventDefault();
+  const karte = e.target.closest(".fach-karte");
+  const f = faecher.find(x => x.id === karte.dataset.id); if (f) kommaEintragen(karte, f);
+});
+fachListe.addEventListener("input", (e) => {
+  if (!e.target.classList.contains("komma-feld")) return;
+  const fe = e.target.closest(".fach-karte").querySelector(".klein-fehler"); if (fe) fe.textContent = "";
+});
+fachListe.addEventListener("change", (e) => {
+  const karte = e.target.closest(".fach-karte"); if (!karte || e.target.type !== "radio") return;
+  const f = faecher.find(x => x.id === karte.dataset.id); if (!f) return;
+  f.wahl = f.wahl || { tendenz: "" }; f.wahl.art = e.target.value;
+});
+notenZeichnen();
+
+/* ---------- Seiten wechseln ---------- */
+function zeigeSeite(name) {
+  document.querySelectorAll(".seite").forEach(s => s.classList.toggle("aktiv", s.id === "s-" + name));
+  document.querySelectorAll(".menue button").forEach(b => b.classList.toggle("aktiv", b.dataset.seite === name));
+  window.scrollTo(0, 0);
+  zeichnen(); notenZeichnen();
+}
+document.querySelectorAll(".menue button").forEach(b => b.addEventListener("click", () => zeigeSeite(b.dataset.seite)));
+document.addEventListener("click", (e) => { const g = e.target.closest("[data-gehe]"); if (g) zeigeSeite(g.dataset.gehe); });
+
+zeichnen();
+}
+</script>
+</body>
+</html>
